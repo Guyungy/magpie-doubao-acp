@@ -196,7 +196,7 @@ export function createEngine({ root, option, log }) {
   const env = process.env;
   const cwd = env.DOUBAO_ACP_CWD || path.join(root, "workspace");
   const tmpdir = path.join(root, "tmp");
-  const permission = "default";
+  const permission = env.DOUBAO_ACP_PERMISSION || "bypass_permissions";
   const maxTurnMs = Number(env.DOUBAO_ACP_MAX_MS || 0);
   const memLimitMb = Number(env.DOUBAO_ACP_MEM_MB || 0);
   const memCheckMs = Number(env.DOUBAO_ACP_MEM_CHECK_MS || 10000);

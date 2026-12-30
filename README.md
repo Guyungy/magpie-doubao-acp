@@ -2,7 +2,9 @@
 
 让 Magpie 通过 ACP 调用已经登录的本机豆包 CLI。模型由豆包账号提供，无需另填火山引擎 API Key。可用模型、额度和计费以豆包账号为准。
 
-本项目基于 [zheng0625/magpie-doubao-acp](https://github.com/zheng0625/magpie-doubao-acp/tree/778e03a3452ae9718a1d2054c6c8e13362a2cf2e)，沿用 MIT 许可证。上游实现了 ACP 通信、会话续接、工具进度和 Chat Completions / Responses 适配。本分支针对 Apple Silicon Mac，复用本机 CLI，移除了插件内扫码、退出和安装运行时的流程，并取消需要人工批准的工具请求。
+本项目基于 [zheng0625/magpie-doubao-acp](https://github.com/zheng0625/magpie-doubao-acp/tree/778e03a3452ae9718a1d2054c6c8e13362a2cf2e)，沿用 MIT 许可证。上游实现了 ACP 通信、会话续接、工具进度和 Chat Completions / Responses 适配。本分支针对 Apple Silicon Mac，复用本机 CLI，移除了插件内扫码、退出和安装运行时的流程，并恢复了自动批准工具请求的行为。
+
+> **0.3.0 默认自动批准**。豆包可以在当前用户权限内执行命令、读写文件，无需逐次确认。仅向可信客户端开放此供应商。
 
 ## 使用条件
 
@@ -31,7 +33,8 @@ MAGPIE=/Applications/Magpie.app/Contents/MacOS/magpie
 
 ## 权限与数据
 
-- CLI 使用默认权限模式。插件对 ACP 的 `session/request_permission` 返回取消。CLI 仍能执行无需审批的操作，请只接收可信客户端的请求。
+- 默认传入 `bypass_permissions`。若 CLI 仍请求权限，优先选择「始终允许」，其次选择「允许一次」，缺少允许选项时取消。
+- 若要恢复 0.2.0 的行为，请在启动 Magpie 的进程环境中设置 `DOUBAO_ACP_PERMISSION=default` 并重启。此时插件会取消需要审批的请求。
 - 发送的对话内容会交给豆包处理。登录凭据交由 CLI 保管，Magpie 可显示账号标识。插件按工作目录保存会话映射，默认配置下通常在 `~/.config/magpie/doubao-acp/`。
 - 默认不转发完整系统提示，可能携带工作目录信息。子进程按上游实现直连网络，依赖代理的环境可能无法使用。
 - 切换账号前请结束旧会话，切换后重启 Magpie 并重新登录供应商。没有多账号轮换功能。

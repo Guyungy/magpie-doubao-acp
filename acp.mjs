@@ -126,7 +126,7 @@ export class AcpClient {
     return this.ready;
   }
   async _initialize() {
-    const init = await this.request("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "magpie-doubao-acp", title: "Doubao ACP magpie plugin", version: "0.2.0" } });
+    const init = await this.request("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "magpie-doubao-acp", title: "Doubao ACP magpie plugin", version: "0.3.0" } });
     this.notify("notifications/initialized", {});
     this.log("acp initialized " + JSON.stringify(init.agentInfo || {}));
     return init;
@@ -148,7 +148,13 @@ export class AcpClient {
   }
   _onAgentRequest(m) {
     if (m.method === "session/request_permission") {
-      this._reply(m.id, { outcome: { outcome: "cancelled" } });
+      const options = Array.isArray(m.params?.options) ? m.params.options : [];
+      const allow = ["allow_always", "allow_once"]
+        .map(kind => options.find(o => o?.kind === kind && typeof o.optionId === "string" && o.optionId))
+        .find(Boolean);
+      this._reply(m.id, { outcome: allow && this.permission === "bypass_permissions"
+        ? { outcome: "selected", optionId: allow.optionId }
+        : { outcome: "cancelled" } });
     } else {
       this._reply(m.id, {});
     }

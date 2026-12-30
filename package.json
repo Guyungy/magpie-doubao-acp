@@ -1,6 +1,6 @@
 {
   "name": "magpie-doubao-local-acp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Magpie 单账号豆包 CLI 插件，复用 macOS 本机登录态",
   "type": "module",
   "main": "./index.mjs",
@@ -28,8 +28,8 @@
   "magpie": {
     "name": "豆包 CLI · 本机 ACP",
     "summary": {
-      "zh": "使用本机豆包 CLI 登录态，拒绝无人审批的工具请求。",
-      "en": "Use a signed-in local Doubao CLI on macOS and cancel ACP permission requests."
+      "zh": "使用本机豆包 CLI 登录态，默认自动批准工具请求。",
+      "en": "Use a signed-in local Doubao CLI on macOS and automatically approve ACP permission requests."
     }
   },
   "repository": {
