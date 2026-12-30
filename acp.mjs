@@ -1,35 +1,12 @@
 // ACP client: persistent `doubao acp serve` child over stdio JSON-RPC.
 // Ported from doubao-openai-proxy/acp-server.js; lazy-started on first use.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { createRequire } from "node:module";
-import { homedir } from "node:os";
 
-// Resolve the CLI from (1) DOUBAO_CLI override, (2) the plugin's own deps,
-// (3) magpie's shared plugin tree (local-path plugins don't see it via normal
-// upward resolution), (4) the global npm install.
-export function cliScript() {
-  if (process.env.DOUBAO_CLI) return process.env.DOUBAO_CLI;
-  const pluginsDir = path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config"), "magpie", "plugins", "package.json");
-  for (const base of [import.meta.url, pluginsDir]) {
-    try { return createRequire(base).resolve("@bytedance/doubao-cli/scripts/run.cjs"); } catch {}
-  }
-  return path.join(process.env.APPDATA || "", "npm", "node_modules", "@bytedance", "doubao-cli", "scripts", "run.cjs");
-}
-// Prefer node when present; the magpie host is Bun and end users may have no
-// node at all — run.cjs also runs under Bun (verified), so fall back to the
-// host executable instead of failing.
-let nodeBinCache;
-export function nodeBin() {
-  if (process.env.DOUBAO_NODE) return process.env.DOUBAO_NODE;
-  if (nodeBinCache !== undefined) return nodeBinCache;
-  const r = spawnSync("node", ["--version"], { stdio: "ignore", windowsHide: true, timeout: 5000 });
-  nodeBinCache = !r.error && r.status === 0 ? "node" : process.execPath;
-  return nodeBinCache;
-}
-
+export function cliScript() { return fs.realpathSync("/opt/homebrew/bin/doubao"); }
+export function nodeBin() { return "/opt/homebrew/bin/node"; }
 function captureScript(script, args, { cwd, timeoutMs = 30000, signal, onOutput } = {}) {
   if (signal?.aborted) return Promise.resolve({ code: null, out: "", err: "" });
   return new Promise((resolve) => {
@@ -72,34 +49,12 @@ function failureDetail({ out, err, timedOut }) {
   return (err.trim() || out.trim()).split(/[\r\n]+/).at(-1)?.slice(0, 220) || "豆包 CLI 未返回错误详情。";
 }
 
-// Bun does not run untrusted packages' postinstall, so the platform binary
-// (downloaded by scripts/install.cjs into %LOCALAPPDATA%/doubao_cli/app) may be
-// missing even though the npm package resolved. Probe --version; repair once.
-let runtimeRepair = null;
 let runtimeOk = false;
-export async function ensureRuntime(log = () => {}) {
+export async function ensureRuntime() {
   if (runtimeOk) return;
-  if (!runtimeRepair) {
-    runtimeRepair = (async () => {
-      const script = cliScript();
-      if (!fs.existsSync(script)) {
-        throw new Error("找不到插件依赖 @bytedance/doubao-cli。请重新安装插件，或运行 npm install -g @bytedance/doubao-cli 后重试。");
-      }
-      let probe = await captureScript(script, ["--version"], { timeoutMs: 20000 });
-      if (probe.code !== 0) {
-        const install = path.join(path.dirname(script), "install.cjs");
-        if (!fs.existsSync(install)) throw new Error("找不到豆包 CLI 运行时安装脚本。" + failureDetail(probe));
-        log("doubao runtime missing, running install.cjs");
-        const result = await captureScript(install, [], { timeoutMs: 600000 });
-        if (result.code !== 0) throw new Error("豆包 CLI 运行时安装失败：" + failureDetail(result));
-        probe = await captureScript(script, ["--version"], { timeoutMs: 20000 });
-        if (probe.code !== 0) throw new Error("豆包 CLI 运行时安装后仍不可用：" + failureDetail(probe));
-        log("doubao runtime installed");
-      }
-      runtimeOk = true;
-    })().finally(() => { runtimeRepair = null; });
-  }
-  await runtimeRepair;
+  const probe = await captureCli(["--version"], { timeoutMs: 20000 });
+  if (probe.code !== 0) throw new Error(failureDetail(probe));
+  runtimeOk = true;
 }
 
 // magpie's plugin host patches Bun.spawn to re-inject its own proxy into any
@@ -142,7 +97,7 @@ export function runCliFile(args, cwd, tmpdir) {
       resolve(models);
     };
     child.on("exit", finish); child.on("error", finish);
-    setTimeout(() => { try { child.kill(); } catch {} finish(); }, 30000);
+    setTimeout(() => { try { child.kill(); } catch {} finish(); }, 30000).unref();
   });
 }
 
@@ -171,7 +126,7 @@ export class AcpClient {
     return this.ready;
   }
   async _initialize() {
-    const init = await this.request("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "magpie-doubao-acp", title: "Doubao ACP magpie plugin", version: "0.1.2" } });
+    const init = await this.request("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "magpie-doubao-acp", title: "Doubao ACP magpie plugin", version: "0.2.0" } });
     this.notify("notifications/initialized", {});
     this.log("acp initialized " + JSON.stringify(init.agentInfo || {}));
     return init;
@@ -193,10 +148,7 @@ export class AcpClient {
   }
   _onAgentRequest(m) {
     if (m.method === "session/request_permission") {
-      const opts = (m.params && m.params.options) || [];
-      const allow = opts.find((o) => o.kind === "allow_always") || opts.find((o) => o.kind === "allow_once") || opts[0];
-      const result = allow ? { outcome: { outcome: "selected", optionId: allow.optionId } } : { outcome: { outcome: "cancelled" } };
-      this._reply(m.id, result);
+      this._reply(m.id, { outcome: { outcome: "cancelled" } });
     } else {
       this._reply(m.id, {});
     }

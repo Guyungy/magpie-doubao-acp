@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { createEngine } from "./engine.mjs";
-import { authStatus, startLogin, logout } from "./auth.mjs";
+import { authStatus } from "./auth.mjs";
 import { responsesCompletion } from "./responses.mjs";
 
 const PROVIDER = "doubao-acp";
@@ -96,54 +96,13 @@ function createHooks(input = {}) {
       ],
       methods: [
         {
-          type: "oauth",
-          label: "扫码登录豆包 CLI",
-          description: "打开豆包登录二维码，用豆包 App 扫码确认。凭据由豆包 CLI 自行保管，插件不接触。",
-          async authorize() {
-            try {
-              const flow = startLogin({ log });
-              return {
-                url: "",
-                instructions: flow.instructions,
-                method: "auto",
-                opened: true,
-                async callback(_code, { signal: sig } = {}) {
-                  try {
-                    const st = await flow.finish(sig);
-                    return { type: "success", access: "doubao-cli-local", refresh: "", accountId: "豆包 CLI · " + (st.uid || "本机账号"), name: st.uid ? "用户 " + st.uid : "豆包用户", uid: st.uid };
-                  } catch (e) {
-                    return { type: "failed", error: String(e.message || e).slice(0, 300) };
-                  }
-                },
-              };
-            } catch (e) {
-              return { type: "failed", error: String(e.message || e).slice(0, 300) };
-            }
-          },
-        },
-        {
           type: "api",
           keyless: true,
           label: "本机已登录，直接启用（无需密钥）",
           async authorize() {
             const st = await authStatus();
-            if (!st.loggedIn) return { type: "failed", error: "豆包 CLI 未登录。请改用扫码登录，或在终端运行 doubao login。" };
+            if (!st.loggedIn) return { type: "failed", error: "豆包 CLI 未登录。请在终端运行 doubao login。" };
             return { type: "success", key: "DOUBAO_ACP_LOCAL", metadata: { email: "豆包 CLI · " + (st.uid || "本机账号") } };
-          },
-        },
-        {
-          type: "api",
-          keyless: true,
-          label: "退出豆包 CLI 登录（doubao logout）",
-          description: "退出本机豆包 CLI 登录，并停止该账号下运行中的任务。magpie 账号卡片可用「退出」单独移除；重新启用请扫码登录。",
-          async authorize(_inputs, { signal } = {}) {
-            try {
-              const r = await logout({ signal });
-              if (r.ok) return { type: "failed", error: "✓ 已退出豆包 CLI 登录" + (r.uid ? "（用户 " + r.uid + "）" : "") + "。重新启用请扫码登录；magpie 账号可在卡片上单独移除。" };
-              return { type: "failed", error: "退出未确认完成：" + (r.raw || "").slice(-200) };
-            } catch (e) {
-              return { type: "failed", error: String(e.message || e).slice(0, 300) };
-            }
           },
         },
       ],

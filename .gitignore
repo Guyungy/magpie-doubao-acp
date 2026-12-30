@@ -8,3 +8,6 @@
 /acp-sessions.json
 *.log
 *.tgz
+
+/check/
+.DS_Store
